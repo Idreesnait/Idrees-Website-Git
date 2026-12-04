@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Code Notes &amp; Setup | Pressure Mapping</title>
+  <title>Code Notes | Pressure Mapping</title>
 </head>
 <body>
   <nav><a href="/capstone">Capstone</a> | <a href="/capstone/pressure/index.html">Pressure Mapping</a></nav>
   <main>
-    <h1>Code Notes &amp; Setup</h1>
+    <h1>Code Notes</h1>
     <p>This page reads a 6-row, 8-column sensor array over USB. It runs locally in the browser. No sensor data is uploaded and no chart library is needed.</p>
 
     <h2>Open-source code used</h2>
@@ -39,38 +39,16 @@
       <li><a href="https://github.com/Idreesnait/Idrees-Website-Git/tree/main/public/capstone/pressure">Project source on GitHub</a>.</li>
     </ul>
 
-    <h2>Arduino output</h2>
-    <p>Default: 115200 baud, 8 data bits, no parity, 1 stop bit. Send one full frame per line, with 48 comma-separated readings. Start at row 1, column 1; finish each row's 8 columns before moving to the next row. Send a newline after column 8 of row 6.</p>
-    <p>Example full frame (illustrative values):</p>
-    <pre>1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48</pre>
-    <p><a href="/capstone/pressure/pressure_output.h" download>Download pressure_output.h</a> and place it beside your Arduino sketch. It only formats an already-scanned matrix; it does not set pins or scan the sensor.</p>
-    <pre>#include "pressure_output.h"
-
-int raw[6][8];
-
-void setup() {
-  Serial.begin(115200);
-  // Configure the pins used by your actual sensor circuit.
-}
-
-void loop() {
-  // First fill every raw[row][column] with your sensor scan.
-  // Do not send this unfilled array as measurements.
-  // Then call: printPressureFrame(raw);
-}</pre>
-    <p>For the USB connection, use desktop Chrome or Edge on HTTPS or localhost. Close Serial Monitor / Serial Plotter before connecting. There is no wireless connection in this version.</p>
-
-    <h2>Optional JSON format</h2>
-    <p>A single-line JSON array with 48 numbers, a 6×8 array, or an object with a <code>pressure</code> array also works. The optional <code>timestamp</code> is device time in milliseconds; <code>temperatureC</code> is one separate temperature reading. JSON must be on one line, not pretty-printed across lines.</p>
-    <pre>{"timestamp":1000,"pressure":[[1,2,3,4,5,6,7,8],[9,10,11,12,13,14,15,16],[17,18,19,20,21,22,23,24],[25,26,27,28,29,30,31,32],[33,34,35,36,37,38,39,40],[41,42,43,44,45,46,47,48]],"temperatureC":24.5}</pre>
-
+    <h2>Input format</h2>
+    <p>115200 baud, newline-delimited CSV (48 readings, row-major) or JSON pressure array. Optional timestamp and temperatureC fields. <a href="/capstone/pressure/pressure_output.h">Arduino output helper</a>.</p>
     <h2>What the numbers mean</h2>
     <p>These are uncalibrated sensor readings. The initial color range is 0–1023; change the color maximum to suit your device. Changing that maximum only changes the colors, not recorded values.</p>
-    <p>Zero baseline stores the current unloaded frame. The relative value is <code>max(0, raw - baseline)</code>. Readings must increase under load for this mode. If your circuit reads lower under load, use raw readings until the scan is adjusted. Zeroing is not a pressure calibration in kPa or force in newtons.</p>
-    <p>Values are not spatially smoothed. Row 1 is at the top; column 1 is at the left. Match the physical strip order in the firmware. Temperature, when provided, is shown as a separate number, not a 48-point temperature map.</p>
-
+    <p>Zero baseline averages up to 20 recent frames. Relative readings subtract the unloaded baseline and floor negative values at zero.</p>
+    <h2>Signal correction</h2>
+    <p>Calibration captures 15 frames at zero load and at each of the 48 intersections. Each averaged response is a column of a 48 × 48 response matrix. Noise thresholding and exponential temporal smoothing precede a nonnegative, regularized coordinate-descent estimate of the load pattern. Calibration is stored locally in the browser.</p>
+    <p>Cosine similarity above 0.98 flags ambiguous response patterns. The estimate is experimental: indistinguishable or nonlinear sensor responses cannot be reliably separated. Values are relative signals, not pressure in kPa; consistent reference loads are needed for quantitative comparisons.</p>
     <h2>CSV and recording</h2>
-    <p>Each row is one complete frame. Fields include browser receive time in UTC, milliseconds since recording started, optional device timestamp, source (usb or demo), optional temperature, baseline state, 48 raw values, 48 baseline values, and 48 relative values. Cell names run r1c1 to r6c8. Browser timing includes transport delays.</p>
+    <p>Each row is one complete frame. Fields include browser receive time in UTC, milliseconds since recording started, optional device timestamp, source (usb or demo), optional temperature, baseline state, 48 raw values, 48 baseline values, 48 relative values, and 48 filtered/estimated values. Raw readings remain unchanged. Cell names run r1c1 to r6c8. Browser timing includes transport delays.</p>
     <p>The baseline is locked during recording. Malformed lines are counted and skipped. A recording stops on disconnect, after 3 seconds without a valid frame, or at 36,000 frames. Previously recorded data stays available when the input source changes. Download CSV before clearing or leaving this tab; recordings are held in memory only.</p>
     <p>Demo uses generated readings to check the interface. A working demo does not verify hardware, sensor accuracy, or wiring.</p>
   </main>
