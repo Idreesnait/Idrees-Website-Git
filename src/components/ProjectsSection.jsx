@@ -5,6 +5,16 @@ import { ArrowRight, ExternalLink, Github } from "lucide-react";
 const projects = [
   // ===== CAPSTONE =====
   {
+    id: 801,
+    title: "Pressure Mapping",
+    description: "Live readings from our 48-point prototype: 6 rows and 8 columns. Connect by USB, view the heatmap, zero the baseline, and export CSV data.",
+    tags: ["CAPSTONE", "Pressure Sensing", "6 × 8 Grid"],
+    category: "CAPSTONE",
+    demoUrl: "/capstone/pressure/index.html",
+    notesUrl: "/capstone/pressure/notes.html",
+    githubUrl: "",
+  },
+  {
     id: 800,
     title: "Motion Tracking Software",
     description: "Our capstone motion test. Print a marker, film it moving, and compare the tracked distance with a ruler. Works with video clips or a webcam.",
@@ -327,7 +337,7 @@ const filteredProjects = projects.filter((p) => {
         {activeCategory === "CAPSTONE" && (
           <div className="text-center mb-8">
             <h3 className="text-2xl font-bold mb-2">CAPSTONE</h3>
-            <p className="text-muted-foreground text-sm mb-3">Tools, prototypes, and feasibility tests for our modular prosthetic project.</p>
+            <p className="text-muted-foreground text-sm mb-3">Tools, prototypes, and feasibility tests for our pressure sensing project.</p>
             <a href="/capstone" className="text-primary inline-flex items-center gap-2">Open the CAPSTONE hub <ArrowRight size={16} /></a>
           </div>
         )}
@@ -342,13 +352,13 @@ const filteredProjects = projects.filter((p) => {
               key={project.id}
               className="group bg-card rounded-lg overflow-hidden shadow-xs card-hover"
             >
-              <div className="aspect-[4/5] overflow-hidden bg-secondary/20">
+              {project.image && <div className="aspect-[4/5] overflow-hidden bg-secondary/20">
                 <img
                   src={project.image}
                   alt={project.title || "Project image"}
                   className="w-full h-full object-contain"
                 />
-              </div>
+              </div>}
 
               {(project.title ||
                 project.description ||
@@ -381,7 +391,7 @@ const filteredProjects = projects.filter((p) => {
                     </p>
                   )}
 
-                  {(project.demoUrl || project.githubUrl) && (
+                  {(project.demoUrl || project.githubUrl || project.notesUrl) && (
                     <div className="flex space-x-3">
                       {project.demoUrl &&
                         (project.demoUrl.startsWith("/") ? (
@@ -391,7 +401,7 @@ const filteredProjects = projects.filter((p) => {
                             className="text-foreground/80 hover:text-primary transition-colors duration-300"
                           >
                             <ExternalLink size={20} />
-                            {project.category === "CAPSTONE" && <span className="inline-block mt-2 text-sm">Open Motion Tracking Software</span>}
+                            {project.category === "CAPSTONE" && <span className="inline-block mt-2 text-sm">Open {project.title}</span>}
                           </a>
                         ) : (
                           <a
@@ -403,6 +413,12 @@ const filteredProjects = projects.filter((p) => {
                             <ExternalLink size={20} />
                           </a>
                         ))}
+
+                      {project.notesUrl && (
+                        <a href={project.notesUrl} className="text-foreground/80 hover:text-primary transition-colors duration-300">
+                          Code Notes &amp; Setup
+                        </a>
+                      )}
 
                       {project.githubUrl && (
                         <a
