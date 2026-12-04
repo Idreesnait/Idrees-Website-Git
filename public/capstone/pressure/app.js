@@ -21,8 +21,94 @@ let scale = 1023;
 let dirty = true;
 let lastPaint = 0;
 let lastStatus = '';
-let recordMessage = 'No recording. Data stays in this tab until downloaded.';
+let recordMessage = 'No recording.';
 const tableCells = [];
+let history = [], smooth = null, corrected = null, calibration = null, capture = null, training = null;
+let calibrationMessage = '';
+const mean = frames => Array.from({length: POINTS}, (_, i) => frames.reduce((a, f) => a + f[i], 0) / frames.length);
+const norm = v => Math.hypot(...v);
+function loadCalibration() {
+  try {
+    const c = JSON.parse(localStorage.getItem('pressure-cal-v1'));
+    if (c?.patterns?.length === POINTS && c.patterns.every(p => p.length === POINTS && p.every(Number.isFinite)) && c.zero?.length === POINTS && c.zero.every(Number.isFinite)) return c;
+  } catch {}
+  return null;
+}
+calibration = loadCalibration();
+function cellName(i) { return 'R' + (Math.floor(i / COLS)+1) + 'C' + (i % COLS + 1); }
+function estimate(v) {
+  if (!calibration) return v;
+  const patterns = calibration.patterns;
+  const residual = v.slice(), weights = Array(POINTS).fill(0);
+  // Nonnegative coordinate descent with mild regularization.
+  for (let pass=0; pass<12; pass++) {
+    for (let i=0; i<POINTS; i++) {
+      const p=patterns[i];
+      let dot=0, energy=0;
+      for(let j=0;j<POINTS;j++){dot+=p[j]*residual[j];energy+=p[j]*p[j];}
+      if(energy<1) continue;
+      const next=Math.max(0,weights[i]+(dot-0.015*energy*weights[i])/(1.015*energy));
+      const delta=next-weights[i]; weights[i]=next;
+      for(let j=0;j<POINTS;j++) residual[j]-=delta*p[j];
+    }
+  }
+  return weights.map((w,i)=>w*Math.max(...patterns[i]));
+}
+function calibrationQuality(patterns) {
+  let worst=0, ambiguous=0;
+  const lengths=patterns.map(norm);
+  for(let i=0;i<POINTS;i++){
+    let max=0;
+    for(let j=0;j<POINTS;j++) if(i!==j){
+      const dot=patterns[i].reduce((a,x,k)=>a+x*patterns[j][k],0);
+      max=Math.max(max,dot/(lengths[i]*lengths[j]));
+    }
+    if(max>0.98) ambiguous++;
+    worst=Math.max(worst,max);
+  }
+  return {worst,ambiguous};
+}
+function calibrationUI(){
+  const active=!!training;
+  $('cal-start').disabled=!fresh()||mode!=='usb'||recording||active;
+  $('cal-capture').disabled=!active||!!capture||!fresh();
+  $('cal-cancel').disabled=!active;
+  $('cal-clear').disabled=!calibration||active||recording;
+  $('view').disabled=recording||active;
+  $('noise').disabled=recording;
+  $('smoothing').disabled=recording;
+  $('cal-capture').textContent=training?.index===-1?'Capture unloaded':'Capture '+cellName(training?.index??0);
+  $('cal-status').textContent=calibrationMessage || (calibration ? 'Calibration saved · '+calibration.quality.ambiguous+' / 48 ambiguous cells' : 'Not calibrated');
+}
+function cancelTraining(){ training=null; capture=null; dirty=true; calibrationUI(); }
+function processCapture(frame) {
+  if(!capture) return;
+  capture.push(frame.values.slice());
+  if(capture.length<15) return;
+  const avg=mean(capture); capture=null;
+  if(training.index===-1){
+    training.zero=avg; training.index=0;
+  }else{
+    const p=avg.map((x,i)=>Math.max(0,x-training.zero[i]));
+    if(Math.max(...p)<10){calibrationMessage='Weak signal · retry '+cellName(training.index);return;}
+    training.patterns.push(p);training.index++;
+  }
+  if(training.index===POINTS){
+    const quality=calibrationQuality(training.patterns);
+    calibration={zero:training.zero,patterns:training.patterns,quality};
+    baseline=training.zero.slice(); smooth=null;
+    try{localStorage.setItem('pressure-cal-v1',JSON.stringify(calibration));}catch{}
+    calibrationMessage='Calibration complete · '+quality.ambiguous+' / 48 ambiguous cells';
+    training=null; $('view').value='corrected';
+  }else calibrationMessage='Press '+cellName(training.index)+' · '+(training.index+1)+' / 48';
+  dirty=true;
+}
+$('cal-start').onclick=()=>{if(!fresh()||mode!=='usb'||recording)return;training={index:-1,patterns:[],zero:null};calibrationMessage='Unloaded sensor';dirty=true;calibrationUI();};
+$('cal-capture').onclick=()=>{if(training&&!capture&&fresh()){capture=[];calibrationMessage='Sampling…';calibrationUI();}};
+$('cal-cancel').onclick=()=>{calibrationMessage='Calibration cancelled';cancelTraining();};
+$('cal-clear').onclick=()=>{if(recording||training)return;calibration=null;try{localStorage.removeItem('pressure-cal-v1');}catch{} calibrationMessage='Calibration cleared';dirty=true;};
+for(const id of ['view','noise','smoothing']) $(''+id).onchange=()=>{dirty=true;smooth=null;};
+
 
 function error(message = '') {
   $('error').textContent = message;
@@ -39,9 +125,10 @@ function updateControls() {
   $('demo').disabled = !idle;
   $('baud').disabled = !idle;
   $('stop').disabled = mode !== 'usb' && mode !== 'demo';
-  $('zero').disabled = !fresh() || recording;
-  $('reset').disabled = !baseline || recording;
-  $('record').disabled = !recording && (!fresh() || samples.length > 0);
+  calibrationUI();
+  $('zero').disabled = !fresh() || recording || !!training;
+  $('reset').disabled = !baseline || recording || !!training;
+  $('record').disabled = !recording && (!fresh() || samples.length > 0 || !!training);
   $('record').textContent = recording ? 'Stop recording' : 'Start recording';
   $('download').disabled = recording || !samples.length;
   $('clear').disabled = recording || !samples.length;
@@ -51,6 +138,7 @@ function resetInput() {
   latest = null;
   lastSource = null;
   baseline = null;
+  history = []; smooth = null; corrected = null; cancelTraining();
   frames = 0;
   rejected = 0;
   dirty = true;
@@ -70,9 +158,17 @@ function accept(frame, source) {
   lastSource = source;
   lastReceived = now;
   frames += 1;
+  history.push(frame.values.slice()); if(history.length>20)history.shift();
+  processCapture(frame);
+  const v=relativeValues(frame.values,baseline || (source==='usb'?calibration?.zero:null));
+  const cutoff=Number($('noise').value);
+  const filtered=v.map(x=>x<cutoff?0:x);
+  const alpha=1-Number($('smoothing').value);
+  smooth=smooth?smooth.map((x,i)=>x+alpha*(filtered[i]-x)):filtered;
+  corrected=source==='usb'&&calibration?estimate(smooth):smooth.slice();
   dirty = true;
   if (recording) {
-    samples.push({ frame, source, receivedAt: new Date().toISOString(), elapsedMs: Math.round(now - recordStart) });
+    samples.push({ frame, corrected: corrected?.slice(), source, receivedAt: new Date().toISOString(), elapsedMs: Math.round(now - recordStart) });
     if (samples.length >= MAX_FRAMES) stopRecording('Frame limit reached.');
   }
 }
@@ -80,7 +176,7 @@ function accept(frame, source) {
 function reject(message) {
   rejected += 1;
   dirty = true;
-  error(`Skipped a frame: ${message}`);
+  error(`Skipped frame: ${message}`);
 }
 
 $('connect').addEventListener('click', async () => {
@@ -108,12 +204,13 @@ $('connect').addEventListener('click', async () => {
     await session.start();
   } catch (cause) {
     if (cause.name !== 'NotFoundError' && !session?.stopping) {
-      error(`USB connection ended: ${cause.message}. Close Serial Monitor, check the cable and baud rate, then reconnect.`);
+      error(`USB: ${cause.message}`);
     }
   } finally {
     stopRecording('Connection ended.');
     connection = null;
     mode = 'idle';
+    cancelTraining();
     dirty = true;
     updateControls();
   }
@@ -156,13 +253,15 @@ $('stop').addEventListener('click', async () => {
 
 $('zero').addEventListener('click', () => {
   if (!fresh() || recording) return;
-  baseline = latest.values.slice();
+  baseline = mean(history);
+  smooth = null;
   dirty = true;
   updateControls();
 });
 $('reset').addEventListener('click', () => {
   if (recording) return;
   baseline = null;
+  smooth = null;
   dirty = true;
   updateControls();
 });
@@ -178,14 +277,17 @@ $('scale').addEventListener('change', () => {
 $('record').addEventListener('click', () => {
   if (recording) { stopRecording(); return; }
   if (!fresh() || samples.length) return;
-  recordBaseline = baseline?.slice() ?? null;
+  recordBaseline = (baseline || (lastSource==='usb'?calibration?.zero:null))?.slice() ?? null;
   recordStart = performance.now();
   recording = true;
   updateControls();
 });
 $('download').addEventListener('click', () => {
   if (recording || !samples.length) return;
-  downloadCSV(recordingCSV(samples, recordBaseline), `pressure-${samples[0].source}-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`);
+  const lines=recordingCSV(samples, recordBaseline).trimEnd().split('\r\n');
+  lines[0]+=','+Array.from({length:POINTS},(_,i)=>cellName(i).toLowerCase()+'_estimate').join(',');
+  for(let i=0;i<samples.length;i++)lines[i+1]+=','+(samples[i].corrected||Array(POINTS).fill('')).join(',');
+  downloadCSV(lines.join('\r\n')+'\r\n', `pressure-${samples[0].source}-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`);
 });
 $('clear').addEventListener('click', () => {
   if (recording || !samples.length) return;
@@ -215,7 +317,8 @@ for (let row = 0; row < ROWS; row++) {
 }
 
 function draw() {
-  const values = latest ? relativeValues(latest.values, baseline) : Array(POINTS).fill(null);
+  const view=$('view').value;
+  const values=latest?(view==='raw'?latest.values:view==='corrected'?(corrected||latest.values):relativeValues(latest.values,baseline || (lastSource==='usb'?calibration?.zero:null))):Array(POINTS).fill(null);
   context.clearRect(0, 0, 320, 256);
   context.font = '14px sans-serif';
   context.textAlign = 'center';
@@ -230,14 +333,15 @@ function draw() {
     const greenBlue = Math.round(255 - ratio * 170);
     context.fillStyle = value === null ? '#eee' : `rgb(255,${greenBlue},${greenBlue})`;
     context.fillRect(x, y, 35, 36);
-    context.strokeStyle = '#777';
+    context.strokeStyle = training?.index===i ? '#0055ff' : '#777';
+    context.lineWidth = training?.index===i ? 3 : 1;
     context.strokeRect(x, y, 35, 36);
     context.fillStyle = '#000';
     const label = value === null ? '—' : String(Math.round(value));
     context.fillText(label, x + 17.5, y + 18, 34);
     tableCells[i].textContent = value === null ? '—' : String(Number(value.toFixed(3)));
   });
-  $('baseline').textContent = baseline ? 'Showing change above the unloaded baseline. Negative changes display as 0.' : 'Showing raw readings. Remove all load before zeroing.';
+  $('baseline').textContent = view==='raw'?'Raw ADC':view==='corrected'?(calibration&&lastSource==='usb'?'Estimated relative signal · '+calibration.quality.ambiguous+' ambiguous cells':'Filtered signal · no calibration'):'Baseline-relative ADC';
   if (latest) {
     const maximum = Math.max(...values);
     const peak = values.indexOf(maximum);
@@ -252,13 +356,14 @@ function refresh() {
   const now = performance.now();
   let status;
   if (mode === 'demo') status = 'DEMO — generated data, not prototype measurements.';
-  else if (mode === 'connecting') status = 'Choose a serial port to connect.';
+  else if (mode === 'connecting') status = 'Connecting…';
   else if (mode === 'disconnecting') status = 'Closing USB connection…';
-  else if (mode === 'usb') status = fresh() ? 'USB connected — receiving readings.' : latest ? 'No valid frame for 3 seconds. Last readings are frozen. Check the device output.' : 'USB connected — waiting for 48 readings per line. Check baud rate and Arduino output.';
+  else if (mode === 'usb') status = fresh() ? 'USB connected' : latest ? 'No data · last frame' : 'USB connected · waiting for data';
   else if (latest) status = lastSource === 'demo' ? 'Stopped. Last frame is DEMO data, not prototype measurements.' : 'Disconnected. Showing the last USB frame.';
-  else status = supportsSerial ? 'Disconnected. Connect USB or start demo.' : 'USB needs desktop Chrome or Edge on HTTPS or localhost. Demo still works.';
+  else status = supportsSerial ? 'Disconnected.' : 'USB unavailable.';
   if (status !== lastStatus) { $('status').textContent = status; lastStatus = status; }
   if (recording && latest && now - lastReceived >= 3000) stopRecording('No valid data for 3 seconds.');
+  if(training && !fresh()) { calibrationMessage='Calibration interrupted'; cancelTraining(); }
   if (dirty && now - lastPaint >= 100) { draw(); dirty = false; lastPaint = now; }
   $('record-status').textContent = recording ? `Recording ${mode === 'demo' ? 'DEMO' : 'USB'}: ${samples.length} frames / ${MAX_FRAMES}. Baseline is locked until recording stops.` : recordMessage;
   updateControls();
