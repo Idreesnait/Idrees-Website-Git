@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/capstone/pressure", "destination": "/capstone/pressure/index.html" },
     { "source": "/(.*)", "destination": "/" }
   ]
 }

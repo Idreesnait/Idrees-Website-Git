@@ -1,4 +1,20 @@
-# CAPSTONE motion tracking
+# CAPSTONE
+
+## Pressure mapping
+
+Projects → CAPSTONE → **Pressure Mapping**
+
+- Plain HTML and JavaScript: `/capstone/pressure/index.html` (also `/capstone/pressure` on Vercel).
+- Setup and exact source attributions: `/capstone/pressure/notes.html`.
+- Six rows, eight columns. Default input: 48 comma-separated numbers per newline at 115200 baud, in row-major order. Single-line JSON also supported; see the setup page.
+- USB via Web Serial in desktop Chrome/Edge on HTTPS or localhost. No backend, external data upload, chart dependencies or decorative styles.
+- Live numeric heatmap, unloaded baseline subtraction, separate optional temperature, explicit demo, bounded recording, CSV containing original readings and baseline metadata.
+- Baseline assumes increasing readings with load. Values are relative sensor units, not calibrated pressure. Hardware scanning and pressure calibration remain device-side work.
+- `public/capstone/pressure/pressure_output.h` formats an existing `int raw[6][8]`; it does not choose wiring or scan the sensor.
+- Serial lifecycle and CSV download adapt portions of GoogleChromeLabs/serial-terminal (Apache 2.0). The source revision, modifications, copyright and license are included beside the page.
+- Run `npm run test:pressure` and `npm run build`. Tests use synthetic data and mocked Web Serial; physical USB and the prototype still need testing.
+
+## Motion tracking
 
 Projects → **CAPSTONE** → **Motion Tracking Software**
 

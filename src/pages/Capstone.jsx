@@ -18,6 +18,15 @@ export default function Capstone() {
           Tools and tests for our capstone project. Idrees Nait + Abram.
         </p>
 
+        <a className="mt-project-link" href="/capstone/pressure/index.html">
+          <div className="mt-project-info">
+            <h2>Pressure Mapping</h2>
+            <p>Connect the 6 × 8 sensor array by USB, view 48 live readings, and record CSV data.</p>
+            <span className="mt-text-link">Open the pressure test</span>
+          </div>
+        </a>
+        <p><a href="/capstone/pressure/notes.html">Pressure mapping: Code Notes &amp; Setup</a></p>
+
         <Link className="mt-project-link" to="/capstone/motion-tracking">
           <div className="mt-project-info">
             <h2>
@@ -33,7 +42,6 @@ export default function Capstone() {
           </div>
         </Link>
 
-        <p className="mt-hub-note">More tests will go here as we build them.</p>
       </div>
     </main>
   );

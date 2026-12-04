@@ -8,6 +8,7 @@
     "build": "vite build",
     "test:jeopardy": "node --test src/jeopardy/*.test.js",
     "test:capstone": "node --test src/capstone/*.test.js",
+    "test:pressure": "node --test tests/pressure.test.js",
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview"
   },

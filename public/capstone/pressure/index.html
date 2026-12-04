@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pressure Mapping | Capstone</title>
+  <script type="module" src="/capstone/pressure/app.js"></script>
+</head>
+<body>
+  <nav><a href="/capstone">Capstone</a> | <a href="/capstone/pressure/notes.html">Code Notes &amp; Setup</a></nav>
+  <main>
+    <h1>Pressure Mapping</h1>
+    <p>48 points: 6 rows × 8 columns. Relative sensor readings, not calibrated pressure.</p>
+    <p>
+      <label>Baud rate <select id="baud"><option>9600</option><option>57600</option><option selected>115200</option></select></label>
+      <button id="connect" type="button" disabled>Connect USB</button>
+      <button id="demo" type="button" disabled>Start demo</button>
+      <button id="stop" type="button" disabled>Disconnect / stop</button>
+    </p>
+    <p id="status" role="status">Loading…</p>
+    <p id="error" role="alert" hidden></p>
+    <noscript>This page needs JavaScript to read the sensor and draw the grid.</noscript>
+
+    <section aria-labelledby="grid-heading">
+      <h2 id="grid-heading">Live grid</h2>
+      <p>
+        <label>Color scale maximum <input id="scale" type="number" min="1" max="65535" step="1" value="1023" size="5"></label>
+        <button id="zero" type="button" disabled>Zero baseline</button>
+        <button id="reset" type="button" disabled>Reset baseline</button>
+      </p>
+      <p id="baseline">Showing raw readings. Remove all load before zeroing.</p>
+      <p>White = 0; red = the color scale maximum. Numbers stay unclipped.</p>
+      <canvas id="grid" width="320" height="256" aria-label="6 rows by 8 columns; values also available in the table below."></canvas>
+      <p id="stats">Waiting for a complete frame.</p>
+      <p id="temperature" hidden></p>
+      <details>
+        <summary>Readings as a table</summary>
+        <table id="values"><caption>Displayed readings; row 1 is at the top.</caption></table>
+      </details>
+    </section>
+
+    <section aria-labelledby="record-heading">
+      <h2 id="record-heading">Record</h2>
+      <button id="record" type="button" disabled>Start recording</button>
+      <button id="download" type="button" disabled>Download CSV</button>
+      <button id="clear" type="button" disabled>Clear recording</button>
+      <p id="record-status" role="status">No recording. Data stays in this tab until downloaded.</p>
+    </section>
+
+    <details>
+      <summary>Connection help</summary>
+      <ol>
+        <li>Open this page in desktop Chrome or Edge, using HTTPS or localhost.</li>
+        <li>Connect the board by USB. Close Arduino Serial Monitor and Serial Plotter.</li>
+        <li>Send 48 numbers on one line, separated by commas, followed by a newline. Use 115200 baud.</li>
+        <li>Click Connect USB and choose the board. Wait a moment if it resets.</li>
+      </ol>
+      <p>Order: R1C1 through R1C8, then R2C1 through R2C8, continuing to R6C8. Empty or malformed frames are skipped. Use Code Notes &amp; Setup for the Arduino output helper and JSON format.</p>
+      <p>Zeroing subtracts one unloaded frame from later readings and floors negative changes to 0. This assumes readings increase with load. Raw readings and the baseline are preserved in CSV.</p>
+      <p>Recording stops automatically after 36,000 frames. Download before clearing, navigating away, or closing the tab. Demo recordings are marked as demo.</p>
+    </details>
+  </main>
+</body>
+</html>
