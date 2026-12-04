@@ -7,10 +7,10 @@
   <script type="module" src="/capstone/pressure/app.js"></script>
 </head>
 <body>
-  <nav><a href="/capstone">Capstone</a> | <a href="/capstone/pressure/notes.html">Code Notes &amp; Setup</a></nav>
+  <nav><a href="/capstone">Capstone</a> | <a href="/capstone/pressure/notes.html">Code Notes</a></nav>
   <main>
     <h1>Pressure Mapping</h1>
-    <p>48 points: 6 rows × 8 columns. Relative sensor readings, not calibrated pressure.</p>
+    <p>6 × 8 · Relative readings</p>
     <p>
       <label>Baud rate <select id="baud"><option>9600</option><option>57600</option><option selected>115200</option></select></label>
       <button id="connect" type="button" disabled>Connect USB</button>
@@ -24,18 +24,26 @@
     <section aria-labelledby="grid-heading">
       <h2 id="grid-heading">Live grid</h2>
       <p>
-        <label>Color scale maximum <input id="scale" type="number" min="1" max="65535" step="1" value="1023" size="5"></label>
+        <label>Scale <input id="scale" type="number" min="1" max="65535" step="1" value="1023" size="5"></label>
         <button id="zero" type="button" disabled>Zero baseline</button>
         <button id="reset" type="button" disabled>Reset baseline</button>
       </p>
-      <p id="baseline">Showing raw readings. Remove all load before zeroing.</p>
-      <p>White = 0; red = the color scale maximum. Numbers stay unclipped.</p>
+      <p id="baseline">Raw ADC</p>
+      <p><label>View <select id="view"><option value="raw">Raw</option><option value="relative" selected>Relative</option><option value="corrected">Corrected / filtered</option></select></label>
+      <label>Noise <input id="noise" type="number" min="0" max="1023" value="8" size="4"></label>
+      <label>Smoothing <select id="smoothing"><option value="0">Off</option><option value="0.5" selected>Medium</option><option value="0.8">High</option></select></label></p>
+      <h3>Calibration</h3>
+      <button id="cal-start" disabled>Start calibration</button>
+      <button id="cal-capture" disabled>Capture</button>
+      <button id="cal-cancel" disabled>Cancel</button>
+      <button id="cal-clear" disabled>Clear calibration</button>
+      <p id="cal-status" role="status"></p>
       <canvas id="grid" width="320" height="256" aria-label="6 rows by 8 columns; values also available in the table below."></canvas>
       <p id="stats">Waiting for a complete frame.</p>
       <p id="temperature" hidden></p>
       <details>
-        <summary>Readings as a table</summary>
-        <table id="values"><caption>Displayed readings; row 1 is at the top.</caption></table>
+        <summary>Data table</summary>
+        <table id="values"><caption>Displayed readings</caption></table>
       </details>
     </section>
 
@@ -44,21 +52,9 @@
       <button id="record" type="button" disabled>Start recording</button>
       <button id="download" type="button" disabled>Download CSV</button>
       <button id="clear" type="button" disabled>Clear recording</button>
-      <p id="record-status" role="status">No recording. Data stays in this tab until downloaded.</p>
+      <p id="record-status" role="status">No recording.</p>
     </section>
 
-    <details>
-      <summary>Connection help</summary>
-      <ol>
-        <li>Open this page in desktop Chrome or Edge, using HTTPS or localhost.</li>
-        <li>Connect the board by USB. Close Arduino Serial Monitor and Serial Plotter.</li>
-        <li>Send 48 numbers on one line, separated by commas, followed by a newline. Use 115200 baud.</li>
-        <li>Click Connect USB and choose the board. Wait a moment if it resets.</li>
-      </ol>
-      <p>Order: R1C1 through R1C8, then R2C1 through R2C8, continuing to R6C8. Empty or malformed frames are skipped. Use Code Notes &amp; Setup for the Arduino output helper and JSON format.</p>
-      <p>Zeroing subtracts one unloaded frame from later readings and floors negative changes to 0. This assumes readings increase with load. Raw readings and the baseline are preserved in CSV.</p>
-      <p>Recording stops automatically after 36,000 frames. Download before clearing, navigating away, or closing the tab. Demo recordings are marked as demo.</p>
-    </details>
   </main>
 </body>
 </html>
